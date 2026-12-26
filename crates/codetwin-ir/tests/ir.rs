@@ -9,6 +9,8 @@ use pretty_assertions::assert_eq;
 fn sample_module() -> Module {
     Module {
         id: ModuleId::from("crate::cli"),
+        package: Some(PackageId("app/Cargo.toml".into())),
+        warnings: vec!["Partial parse".into()],
         name: "cli".to_string(),
         path: "src/cli/mod.rs".into(),
         symbols: vec![Symbol {

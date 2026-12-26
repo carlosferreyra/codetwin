@@ -1,8 +1,8 @@
-# First dogfood slice: acceptance and smoke tests
+# Workspace and source detail acceptance tests
 
 The acceptance target is a truthful Rust workspace inventory and a navigable Markdown
-Visualization Set. Source modules, types, functions, runtime calls, and feature resolution
-are outside this slice.
+Visualization Set with module and item summaries. Runtime calls and feature resolution
+remain outside this scope.
 
 ## Automated acceptance cases
 
@@ -19,6 +19,10 @@ relationships are specified independently of the analyzer; no installed CodeTwin
 | Use case | Expected result |
 | --- | --- |
 | Binary `app`, library `model`, isolated library `unused` | Three packages, exactly `app → model`; all three diagram nodes and detail pages are present |
+| Nested and inline Rust modules, raw identifiers and an unreferenced file | Only declared modules appear, ordered by target and module path. Editing an item refreshes its package page |
+| Library and binary sharing a name, literal `#[path]` and inline directories | Distinct target identities, correct workspace-relative sources and restricted visibility |
+| Partial syntax, missing or ambiguous source, conditional alternatives and cycles | JSON and Markdown expose incomplete results and retain recovered items |
+| Module symlink outside the workspace | Analysis fails before generating pages |
 | Workspace-inherited renamed dependency | Edge points to the actual package; the alias is retained |
 | Dev/build, optional, and target-specific dependencies | Four qualified fixture declarations appear in JSON, the diagram, and details |
 | No local dependencies; names `domain-model` and `domain_model` | Explicit empty JSON edge array; distinct standalone nodes and pages |
@@ -65,6 +69,10 @@ The planning baseline had ten local dependency pairs. The eleventh is the new di
 `codetwin → codetwin-ir` dependency used by workspace analysis. Counts describe this checkout;
 future manifest changes should change the graph rather than require fixed-count assertions.
 
+On 2026-12-26, the source detail run found 72 modules and 235 top-level declarations
+across nine packages, with no extraction warnings. All 150 links in the ten pages
+resolved. Two runs produced byte-identical JSON and Markdown and preserved `Cargo.lock`.
+
 For a quick JSON repeatability check without placing files in the repository:
 
 ```sh
@@ -86,8 +94,8 @@ git diff --check
 ```
 
 These passed locally: formatting, workspace compilation, Clippy with warnings denied,
-51 ordinary tests, workspace documentation, and the explicitly enabled legacy generation test.
-Compilation of all workspace targets also passed on the declared Rust 1.93 minimum version.
+56 ordinary tests, workspace documentation, and the explicitly enabled legacy generation test.
+The original workspace inventory also compiled on the declared Rust 1.93 minimum version.
 No new product crates or release changes were needed. Generated Markdown uses an ownership
 comment for refresh; unrelated files and old unlinked pages are preserved rather than cleaning
 the output directory recursively.

@@ -3,9 +3,9 @@
 > Zero-config, language-agnostic CLI that turns any git repository into high-quality visual
 > documentation — useful from first `git clone` to ongoing refactoring.
 
-> **Status**: the first working slice inventories Rust workspace packages and declared local
-> dependencies, then generates a Markdown overview with linked crate pages. Deeper source
-> parsing and the legacy language drivers remain scaffolded.
+> **Status**: CodeTwin inventories Rust workspace packages and declared local dependencies,
+> then generates a Markdown overview with linked crate pages, modules and top-level items.
+> Legacy language drivers remain scaffolded.
 
 ---
 
@@ -32,7 +32,7 @@ cargo run -p codetwin -- visualize /path/to/repository --output docs/code
 ```
 
 Open [the generated CodeTwin overview](docs/code/index.md) to explore this repository.
-Each crate page shows its targets, manifest/source links, local dependencies, and dependents.
+Each crate page shows its targets, modules, manifest/source links, local dependencies, and dependents.
 Isolated workspace members are included. Dependency arrows point from dependent to dependency;
 dev/build dependencies, aliases, optional flags, and target conditions retain their qualifications.
 
@@ -41,6 +41,17 @@ dev/build dependencies, aliases, optional flags, and target conditions retain th
 dependencies. The graph includes workspace members and their declared local dependencies,
 not external packages, resolved feature activation, or runtime calls. Members and target sources
 must be inside the workspace root. JSON paths are relative to that root.
+
+The **Modules** section and the JSON `modules` array follow Rust library and binary entrypoints
+through inline modules, `name.rs`, `name/mod.rs`, and literal `#[path]` overrides. Each module
+lists top-level functions, structs, enums, traits, constants/statics, type aliases and child
+modules in source order, with visibility and one-based line numbers. Restricted visibility
+such as `pub(crate)` is grouped under `internal`.
+
+This is a source inventory. It includes conditional declarations without evaluating `cfg`,
+expanding macros or resolving imports. Warnings flag partial parses, cycles, missing files
+and paths that cannot be chosen unambiguously. A module source outside the workspace
+stops analysis before any pages are written.
 
 `visualize` defaults to `docs/code`, relative to the analyzed Cargo workspace root, and generates
 `index.md` plus detail pages under `crates/`. Repeated runs refresh pages bearing CodeTwin's ownership comment.

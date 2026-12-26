@@ -83,6 +83,172 @@ fn inspect_inventories_all_packages_and_local_dependencies() {
     assert!(!repo.path().join("Cargo.lock").exists());
 }
 
+#[test]
+fn rust_modules_follow_declarations_and_refresh_the_package_view() {
+    let repo = fixture();
+    let src = repo.path().join("model/src");
+    fs::create_dir(src.join("data")).unwrap();
+    fs::write(
+        src.join("lib.rs"),
+        "mod z { pub trait Read {} }\npub mod data; mod data2 {}\n",
+    )
+    .unwrap();
+    fs::write(src.join("data.rs"), "mod r#type;\npub(crate) struct Row;\n").unwrap();
+    let leaf = src.join("data/type.rs");
+    fs::write(&leaf, "pub fn read() { fn local() {} }\n").unwrap();
+    fs::write(src.join("unused.rs"), "struct Unreachable;").unwrap();
+    let model = json(&run(repo.path(), &["inspect", "--json"]));
+    let modules = model["modules"].as_array().unwrap();
+    let names: Vec<_> = modules
+        .iter()
+        .map(|m| m["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "bin app",
+            "lib model",
+            "lib model::data",
+            "lib model::data::r#type",
+            "lib model::data2",
+            "lib model::z",
+            "lib unused"
+        ]
+    );
+    assert_eq!(modules[2]["symbols"][1]["visibility"], "internal");
+    assert_eq!(modules[2]["symbols"][1]["line"], 2);
+    assert_eq!(modules[3]["path"], "model/src/data/type.rs");
+    assert_eq!(modules[3]["symbols"].as_array().unwrap().len(), 1);
+    assert_eq!(modules[3]["symbols"][0]["kind"], "function");
+    assert_eq!(modules[5]["path"], "model/src/lib.rs");
+    assert_eq!(modules[5]["symbols"][0]["kind"], "trait");
+
+    let render = || {
+        assert!(run(repo.path(), &["visualize"]).status.success());
+        markdown_files(&repo.path().join("docs/code/crates"))
+            .iter()
+            .map(|p| fs::read_to_string(p).unwrap())
+            .find(|text| text.contains("# model\n"))
+            .unwrap()
+    };
+    let page = render();
+    assert!(page.contains("## Modules"));
+    assert!(page.contains("\n    - **`lib model::data::r#type`**"));
+    assert!(page.contains("](../../../model/src/data/type.rs)"));
+    assert!(page.contains("`read` (function, public, line 1)"));
+    assert!(!page.contains("bin app"));
+    fs::write(leaf, "enum Changed {}").unwrap();
+    let updated = render();
+    assert!(updated.contains("`Changed` (enum, private, line 1)"));
+    assert!(!updated.contains("`read`"));
+}
+
+#[test]
+fn rust_module_paths_respect_target_roots_inline_directories_and_overrides() {
+    let repo = fixture();
+    let src = repo.path().join("app/src");
+    fs::write(src.join("lib.rs"), "pub fn library() {}").unwrap();
+    fs::write(src.join("main.rs"), "mod outer; fn main() {}").unwrap();
+    fs::create_dir_all(src.join("outer/inner")).unwrap();
+    fs::write(
+        src.join("outer.rs"),
+        r#"
+        #[path = "shared file.rs"]
+        #[cfg(feature = "optional")]
+        mod shared;
+        mod inner { mod leaf; }
+    "#,
+    )
+    .unwrap();
+    fs::write(src.join("shared file.rs"), "pub(super) type Id = u8;").unwrap();
+    fs::write(src.join("outer/inner/leaf.rs"), "const LIMIT: usize = 1;").unwrap();
+    let model = json(&run(repo.path(), &["inspect", "--json"]));
+    let modules = model["modules"].as_array().unwrap();
+    assert_eq!(modules[3]["path"], "app/src/outer/inner/leaf.rs");
+    assert_eq!(modules[4]["path"], "app/src/shared file.rs");
+    assert_eq!(modules[4]["symbols"][0]["visibility"], "internal");
+    assert_eq!(modules[5]["name"], "lib app");
+    assert_ne!(modules[0]["id"], modules[5]["id"]);
+}
+
+#[test]
+fn rust_modules_keep_recovered_items_and_report_unresolved_sources() {
+    let repo = fixture();
+    let src = repo.path().join("model/src");
+    fs::create_dir(src.join("both")).unwrap();
+    fs::write(src.join("both/mod.rs"), "struct First;").unwrap();
+    fs::write(src.join("both.rs"), "struct Second;").unwrap();
+    fs::write(
+        src.join("lib.rs"),
+        r#"
+        pub struct Kept;
+        #[cfg(test)] mod missing;
+        mod both;
+        #[path = "lib.rs"] mod cycle;
+        fn broken(
+    "#,
+    )
+    .unwrap();
+    let model = json(&run(repo.path(), &["inspect", "--json"]));
+    assert_eq!(model["modules"].as_array().unwrap().len(), 3);
+    let root = &model["modules"][1];
+    assert_eq!(root["symbols"][0]["name"], "Kept");
+    assert!(run(repo.path(), &["visualize"]).status.success());
+    let page = markdown_files(&repo.path().join("docs/code/crates"))
+        .iter()
+        .map(|p| fs::read_to_string(p).unwrap())
+        .find(|text| text.contains("# model\n"))
+        .unwrap();
+    for issue in [
+        "Missing source for missing",
+        "Ambiguous source for both",
+        "Cycle at cycle",
+        "Partial parse",
+    ] {
+        assert!(root["warnings"].to_string().contains(issue), "{issue}");
+        assert!(page.contains(issue), "{issue}");
+    }
+}
+
+#[test]
+fn rust_modules_do_not_guess_between_conditional_paths() {
+    let repo = fixture();
+    let src = repo.path().join("model/src");
+    fs::write(
+        src.join("lib.rs"),
+        r#"
+        #[cfg(unix)] #[path = "one.rs"] mod platform;
+        #[cfg(not(unix))] #[path = "two.rs"] mod platform;
+        #[cfg_attr(unix, path = "one.rs")] mod other;
+    "#,
+    )
+    .unwrap();
+    for file in ["one.rs", "two.rs", "other.rs"] {
+        fs::write(src.join(file), "pub struct Guess;").unwrap();
+    }
+    let model = json(&run(repo.path(), &["inspect", "--json"]));
+    assert_eq!(model["modules"].as_array().unwrap().len(), 3);
+    let warnings = &model["modules"][1]["warnings"];
+    assert!(warnings.to_string().contains("platform"));
+    assert!(warnings.to_string().contains("other"));
+}
+
+#[cfg(unix)]
+#[test]
+fn rust_modules_cannot_read_through_an_external_symlink() {
+    let repo = fixture();
+    let outside = TempDir::new().unwrap();
+    let file = outside.path().join("external.rs");
+    fs::write(&file, "pub struct Outside;").unwrap();
+    let src = repo.path().join("model/src");
+    fs::write(src.join("lib.rs"), "mod escaped;").unwrap();
+    std::os::unix::fs::symlink(file, src.join("escaped.rs")).unwrap();
+    let result = run(repo.path(), &["visualize"]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("outside the workspace"));
+    assert!(!repo.path().join("docs").exists());
+}
+
 fn markdown_files(dir: &Path) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {

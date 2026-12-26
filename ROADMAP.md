@@ -1,14 +1,14 @@
 # CodeTwin Roadmap
 
-## Current status (2026-11-06)
+## Current status (2026-12-26)
 
-The Rust workspace inventory and Markdown Visualization Set are implemented through
-`inspect` and `visualize`; see [acceptance evidence](docs/SMOKE_TESTS.md). Next product work
-is source-level detail and relationship extraction. The five successor crates remain scaffolds.
+`inspect --json` and `visualize` cover Rust workspace packages, declared local dependencies,
+and module trees with top-level items for library and binary targets. See the
+[generated package views](docs/code/index.md) and [acceptance cases](docs/SMOKE_TESTS.md).
+Source-level relationships remain future work.
 
-The phase plan below records the earlier legacy rewrite. Its crate decomposition is a proposal,
-not the required next step. Checked items describe specific scaffolding or mechanisms, not
-complete language analysis. [CONTEXT.md](CONTEXT.md) defines the current product vocabulary;
+Steps 0.c–0.g of the earlier rewrite are dropped. The five successor crates remain scaffolds.
+[CONTEXT.md](CONTEXT.md) defines the current product vocabulary and
 [the consolidation record](docs/CONSOLIDATION.md) explains the repository cleanup.
 
 ## Earlier phase plan
@@ -61,11 +61,8 @@ Every `TODO(Phase N.x)` comment in the codebase points to a step in this documen
 
 ## Phase 0 — Workspace migration
 
-> Decompose the monolith into a uv-style Cargo workspace before Phase 1 work resumes. Pre-alpha —
-> destructive moves are allowed.
-
-The target shape lives under [`crates/`](crates/) (see [`crates/README.md`](crates/README.md) for
-the full index and dependency DAG):
+The original proposal had the following target shape. See the [crate index](crates/README.md)
+for the current workspace.
 
 | Crate               | Owns                                                             |
 | ------------------- | ---------------------------------------------------------------- |
@@ -98,36 +95,16 @@ the full index and dependency DAG):
       compiling.
 - [x] Move `tests/ir.rs` to `crates/codetwin-ir/tests/`.
 
-### c. Move `config/` → `codetwin-config`
+### c–g. Legacy crate decomposition (dropped)
 
-- [ ] Lift `codetwin-legacy::config` into `codetwin-config`.
-- [ ] Move `tests/config.rs` to `crates/codetwin-config/tests/`.
+Keep the existing compatibility routes. Add source analysis to the working package views
+and extract crates only when they have a distinct responsibility.
 
-### d. Move `drivers/` → `codetwin-drivers`
-
-- [ ] Lift `codetwin-legacy::drivers` into `codetwin-drivers`.
-- [ ] Move `tests/drivers.rs` to `crates/codetwin-drivers/tests/`.
-
-### e. Move `render/` + `layouts/` → `codetwin-render`
-
-- [ ] Lift `codetwin-legacy::{render,layouts}` into `codetwin-render`.
-- [ ] Move `tests/layouts.rs` to `crates/codetwin-render/tests/`.
-
-### f. Move `pipeline/`, `snapshot/`, `diff/`, `watch/` → `codetwin-pipeline`
-
-- [ ] Lift the four modules into `codetwin-pipeline`.
-- [ ] Move `tests/{pipeline,snapshot,diff}.rs` to `crates/codetwin-pipeline/tests/`.
-- [ ] Fold `util/` into wherever it is actually used; do not promote it to a cross-cutting crate.
-
-### g. Move `cli/` → `codetwin-cli`; retire `codetwin-legacy`
-
-- [ ] Lift `codetwin-legacy::cli` into `codetwin-cli`.
-- [ ] Switch `crates/codetwin/Cargo.toml` to depend on `codetwin-cli` instead of `codetwin-legacy`.
-      Update `main.rs` import.
-- [ ] Move `tests/cli.rs` to `crates/codetwin-cli/tests/`.
-- [ ] Delete `crates/codetwin-legacy/` and its workspace entry.
-
-Each step (b–g) is a single commit. Tree must stay green at every step.
+- **0.c — dropped** — move configuration to `codetwin-config`.
+- **0.d — dropped** — move drivers to `codetwin-drivers`.
+- **0.e — dropped** — move rendering and layouts to `codetwin-render`.
+- **0.f — dropped** — move the pipeline, snapshots, diffs and watch mode to `codetwin-pipeline`.
+- **0.g — dropped** — move the CLI to `codetwin-cli` and retire `codetwin-legacy`.
 
 ### h. Adopt the Rust template tooling foundation
 
@@ -161,7 +138,8 @@ Each step (b–g) is a single commit. Tree must stay green at every step.
 
 - [x] `Driver` trait: `detect`, `parse`, `name` (`codetwin-drivers`).
 - [x] `DriverRegistry` with the four built-ins (`rust`, `python`, `typescript`, `go`).
-- [ ] Port existing tree-sitter Rust extraction to produce a real `CodeModel`.
+- [x] Extract Rust library and binary modules and top-level items with tree-sitter into
+      `CodeModel` for `inspect` and package detail views. Legacy drivers remain scaffolded.
 - [ ] Port existing tree-sitter Python extraction to produce a real `CodeModel`.
 - [ ] Multi-language integration test (polyglot fixture).
 
