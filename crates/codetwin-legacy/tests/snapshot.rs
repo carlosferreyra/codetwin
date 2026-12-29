@@ -13,6 +13,8 @@ fn save_then_load_returns_the_same_model() {
     let mut model = CodeModel::new("rust");
     model.modules.push(Module {
         id: ModuleId::from("crate::root"),
+        package: None,
+        warnings: vec![],
         name: "root".to_string(),
         path: "src/lib.rs".into(),
         symbols: Vec::new(),

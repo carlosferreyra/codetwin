@@ -187,6 +187,8 @@ dependencies = [
  "tempfile",
  "tracing",
  "tracing-subscriber",
+ "tree-sitter",
+ "tree-sitter-rust",
 ]
 
 [[package]]

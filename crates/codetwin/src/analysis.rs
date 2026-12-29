@@ -1,5 +1,7 @@
 //! Rust workspace inventory without compilation or dependency downloads.
 
+mod rust;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -103,6 +105,9 @@ pub fn inspect(repository: &Path) -> Result<RepositoryAnalysis> {
         }
     }
     model.packages.sort_by(|a, b| a.id.cmp(&b.id));
+    for package in &model.packages {
+        model.modules.extend(rust::modules(package, &root)?);
+    }
     model.package_dependencies.sort();
     model.package_dependencies.dedup();
     Ok(RepositoryAnalysis { root, model })
