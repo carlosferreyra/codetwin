@@ -47,8 +47,20 @@ struct Scan<'a> {
 
 impl Scan<'_> {
     fn file(&mut self, name: &str, path: &str, dir: &Path) -> Result<()> {
-        let source = std::fs::read_to_string(self.root.join(path))
-            .with_context(|| format!("cannot read {path}"))?;
+        // Callers have already confined `path` to the workspace. A file that
+        // cannot be read as UTF-8 stays in the tree so its siblings survive.
+        let Ok(source) = std::fs::read_to_string(self.root.join(path)) else {
+            self.modules.push(Module {
+                id: format!("{}#{name}", self.package.0).into(),
+                package: Some(self.package.clone()),
+                name: name.into(),
+                path: path.into(),
+                symbols: Vec::new(),
+                warnings: vec!["Unreadable source — declarations unavailable".into()],
+                doc: None,
+            });
+            return Ok(());
+        };
         let tree = self
             .parser
             .parse(&source, None)

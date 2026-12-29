@@ -233,6 +233,42 @@ fn rust_modules_do_not_guess_between_conditional_paths() {
     assert!(warnings.to_string().contains("other"));
 }
 
+#[test]
+fn rust_modules_report_unreadable_sources_and_keep_siblings() {
+    let repo = fixture();
+    let src = repo.path().join("model/src");
+    fs::write(src.join("lib.rs"), "mod bad; mod good;").unwrap();
+    fs::write(src.join("bad.rs"), b"pub struct \xff;").unwrap();
+    fs::write(src.join("good.rs"), "pub struct Kept;").unwrap();
+    fs::write(repo.path().join("unused/src/lib.rs"), b"\xfe").unwrap();
+    let model = json(&run(repo.path(), &["inspect", "--json"]));
+    let modules = model["modules"].as_array().unwrap();
+    let names: Vec<_> = modules
+        .iter()
+        .map(|m| m["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "bin app",
+            "lib model",
+            "lib model::bad",
+            "lib model::good",
+            "lib unused"
+        ]
+    );
+    for index in [2, 4] {
+        assert_eq!(modules[index]["symbols"], serde_json::json!([]));
+        assert!(
+            modules[index]["warnings"]
+                .to_string()
+                .contains("Unreadable source")
+        );
+    }
+    assert_eq!(modules[3]["symbols"][0]["name"], "Kept");
+    assert!(run(repo.path(), &["visualize"]).status.success());
+}
+
 #[cfg(unix)]
 #[test]
 fn rust_modules_cannot_read_through_an_external_symlink() {
